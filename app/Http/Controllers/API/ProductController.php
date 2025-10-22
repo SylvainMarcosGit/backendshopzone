@@ -290,4 +290,167 @@ class ProductController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Get products by category.
+     */
+    public function getByCategory(Request $request, $categorySlug)
+    {
+        $category = \App\Models\Category::where('slug', $categorySlug)->firstOrFail();
+        
+        $products = Product::query()
+            ->with(['category', 'shop', 'images'])
+            ->where('category_id', $category->id)
+            ->when($request->has('active'), function ($query) {
+                $query->where('is_active', true);
+            })
+            ->when($request->input('search'), function ($query, $search) {
+                $query->where('name', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%");
+            })
+            ->when($request->input('min_price'), function ($query, $minPrice) {
+                $query->where('price', '>=', $minPrice);
+            })
+            ->when($request->input('max_price'), function ($query, $maxPrice) {
+                $query->where('price', '<=', $maxPrice);
+            })
+            ->when($request->input('sort'), function ($query, $sort) {
+                match ($sort) {
+                    'price_asc' => $query->orderBy('price', 'asc'),
+                    'price_desc' => $query->orderBy('price', 'desc'),
+                    'newest' => $query->orderBy('created_at', 'desc'),
+                    'oldest' => $query->orderBy('created_at', 'asc'),
+                    default => $query->orderBy('name', 'asc'),
+                };
+            }, function ($query) {
+                $query->orderBy('created_at', 'desc');
+            })
+            ->paginate(12);
+
+        return ProductResource::collection($products);
+    }
+
+    /**
+     * Get products by shop.
+     */
+    public function getByShop(Request $request, $shopSlug)
+    {
+        $shop = \App\Models\Shop::where('slug', $shopSlug)->firstOrFail();
+        
+        $products = Product::query()
+            ->with(['category', 'shop', 'images'])
+            ->where('shop_id', $shop->id)
+            ->when($request->has('active'), function ($query) {
+                $query->where('is_active', true);
+            })
+            ->when($request->input('search'), function ($query, $search) {
+                $query->where('name', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%");
+            })
+            ->when($request->input('min_price'), function ($query, $minPrice) {
+                $query->where('price', '>=', $minPrice);
+            })
+            ->when($request->input('max_price'), function ($query, $maxPrice) {
+                $query->where('price', '<=', $maxPrice);
+            })
+            ->when($request->input('sort'), function ($query, $sort) {
+                match ($sort) {
+                    'price_asc' => $query->orderBy('price', 'asc'),
+                    'price_desc' => $query->orderBy('price', 'desc'),
+                    'newest' => $query->orderBy('created_at', 'desc'),
+                    'oldest' => $query->orderBy('created_at', 'asc'),
+                    default => $query->orderBy('name', 'asc'),
+                };
+            }, function ($query) {
+                $query->orderBy('created_at', 'desc');
+            })
+            ->paginate(12);
+
+        return ProductResource::collection($products);
+    }
+
+    /**
+     * Search products.
+     */
+    public function search(Request $request)
+    {
+        $query = $request->input('q');
+        
+        if (!$query || strlen($query) < 2) {
+            return response()->json([
+                'message' => 'La recherche doit contenir au moins 2 caractères.'
+            ], 400);
+        }
+
+        $products = Product::query()
+            ->with(['category', 'shop', 'images'])
+            ->where('is_active', true)
+            ->where(function ($q) use ($query) {
+                $q->where('name', 'like', "%{$query}%")
+                  ->orWhere('description', 'like', "%{$query}%")
+                  ->orWhereHas('category', function ($categoryQuery) use ($query) {
+                      $categoryQuery->where('name', 'like', "%{$query}%");
+                  })
+                  ->orWhereHas('shop', function ($shopQuery) use ($query) {
+                      $shopQuery->where('name', 'like', "%{$query}%");
+                  });
+            })
+            ->when($request->input('min_price'), function ($query, $minPrice) {
+                $query->where('price', '>=', $minPrice);
+            })
+            ->when($request->input('max_price'), function ($query, $maxPrice) {
+                $query->where('price', '<=', $maxPrice);
+            })
+            ->when($request->input('sort'), function ($query, $sort) {
+                match ($sort) {
+                    'price_asc' => $query->orderBy('price', 'asc'),
+                    'price_desc' => $query->orderBy('price', 'desc'),
+                    'newest' => $query->orderBy('created_at', 'desc'),
+                    'oldest' => $query->orderBy('created_at', 'asc'),
+                    default => $query->orderBy('name', 'asc'),
+                };
+            }, function ($query) {
+                $query->orderBy('created_at', 'desc');
+            })
+            ->paginate(12);
+
+        return ProductResource::collection($products);
+    }
+
+    /**
+     * Get featured products.
+     */
+    public function featured()
+    {
+        $products = Product::query()
+            ->with(['category', 'shop', 'images'])
+            ->where('is_active', true)
+            ->where(function ($query) {
+                $query->where('is_new', true)
+                      ->orWhere('is_promotion', true)
+                      ->orWhere('discount', '>', 0);
+            })
+            ->orderBy('created_at', 'desc')
+            ->limit(8)
+            ->get();
+
+        return ProductResource::collection($products);
+    }
+
+    /**
+     * Get similar products.
+     */
+    public function similar(Product $product)
+    {
+        $similarProducts = Product::query()
+            ->with(['category', 'shop', 'images'])
+            ->where('is_active', true)
+            ->where('id', '!=', $product->id)
+            ->where('category_id', $product->category_id)
+            ->orderBy('created_at', 'desc')
+            ->limit(4)
+            ->get();
+
+        return ProductResource::collection($similarProducts);
+    }
 }

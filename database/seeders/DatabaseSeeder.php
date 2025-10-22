@@ -15,6 +15,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             UserSeeder::class,
             CategorySeeder::class,
+            CategoryTestSeeder::class,
             ShopSeeder::class,
             ProductSeeder::class,
             ShopReviewSeeder::class,
